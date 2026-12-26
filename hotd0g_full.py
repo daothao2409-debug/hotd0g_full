@@ -4,13 +4,20 @@
 #   -> resolveBookmarkData:completion: (hd_grant)
 #   -> iCloud Drive carrier bookmark -> forge FileProvider id record 0x2070
 #   -> PhotosFileProvider path traversal -> consume scope -> listdir
-# Usage:  python3 hotd0g_full.py [target]
+# Usage:  python3 hotd0g_full.py --version
+#         python3 hotd0g_full.py [target]
 # Default target: /private/var/mobile/Containers/Data/Application
 
 import ctypes
 import os
 import sys
 import threading
+
+VERSION = "1.1"
+
+if len(sys.argv) > 1 and sys.argv[1] == "--version":
+    print("hotd0g_full v" + VERSION)
+    sys.exit(0)
 
 c_void = ctypes.c_void_p
 
