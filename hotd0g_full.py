@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # hotd0g full chain for iOS / LibTerm.
-# v1.9: --adv/--race accept TARGET; --dump to list + read files.
+# v2.0: recursive dump, plist parse, sqlite preview.
 # Usage:  python3 hotd0g_full.py --version | --probe
 #         python3 hotd0g_full.py --adv  [TARGET] [--dump]
 #         python3 hotd0g_full.py --race [TARGET] [--dump]
-#         python3 hotd0g_full.py /path --dump
+#         python3 hotd0g_full.py /path [--dump]
 
 import ctypes
 import os
 import sys
 import threading
 
-VERSION = "1.9"
+VERSION = "2.0"
 
 if len(sys.argv) > 1 and sys.argv[1] == "--version":
     print("hotd0g_full v" + VERSION)
@@ -493,6 +493,31 @@ def consume(scope):
     return h
 
 
+def sqlite_preview(fp):
+    try:
+        import sqlite3
+    except Exception as ex:
+        log("[!] sqlite3 import:", repr(ex))
+        return
+    try:
+        con = sqlite3.connect(fp)
+        cur = con.cursor()
+        tabs = [r[0] for r in cur.execute("select name from sqlite_master where type='table'")]
+        log("[sqlite] tables:", tabs)
+        for t in tabs[:20]:
+            try:
+                cols = [r[1] for r in cur.execute("pragma table_info(\"" + t + "\")")]
+                cnt = cur.execute("select count(*) from \"" + t + "\"").fetchone()[0]
+                log("[sqlite] %s count=%s cols=%s" % (t, cnt, cols[:20]))
+                for row in cur.execute("select * from \"" + t + "\" limit 20"):
+                    log("   ", repr(row)[:800])
+            except Exception as ex:
+                log("[!] sqlite table", t, repr(ex))
+        con.close()
+    except Exception as ex:
+        log("[!] sqlite:", repr(ex))
+
+
 def read_preview(fp, limit=8192):
     try:
         sz = os.path.getsize(fp)
@@ -506,14 +531,26 @@ def read_preview(fp, limit=8192):
     except OSError as ex:
         log("[!] read file:", repr(ex))
         return
+    if data.startswith(b"SQLite format 3"):
+        sqlite_preview(fp)
+        return
+    if data.startswith(b"bplist") or data.lstrip().startswith(b"<?xml"):
+        try:
+            import plistlib
+            with open(fp, "rb") as fh2:
+                full = fh2.read(2000000)
+            pl = plistlib.loads(full)
+            log("[plist]", repr(pl)[:8000])
+        except Exception as ex:
+            log("[!] plist:", repr(ex))
     try:
-        log(data.decode("utf-8", "replace")[:4000])
+        log(data.decode("utf-8")[:4000])
     except Exception:
-        pass
-    log("[hex]", data[:256].hex())
+        log("[binary]")
+        log("[hex]", data[:256].hex())
 
 
-def show_target(p, dump=False):
+def show_target(p, dump=False, depth=0):
     log("[*] show target:", p)
     if os.path.isdir(p):
         try:
@@ -523,14 +560,20 @@ def show_target(p, dump=False):
                 fp = p + "/" + nm
                 try:
                     st = os.stat(fp)
-                    log("   %-55s %d bytes" % (nm, st.st_size))
+                    log("   %s %-55s %d bytes" % ("d" if os.path.isdir(fp) else "-", nm, st.st_size))
                 except OSError:
                     log("   ", nm)
             if dump:
                 for nm in es:
                     fp = p + "/" + nm
-                    if os.path.isfile(fp):
-                        read_preview(fp)
+                    try:
+                        if os.path.isdir(fp):
+                            if depth < 4:
+                                show_target(fp, True, depth + 1)
+                        elif os.path.isfile(fp):
+                            read_preview(fp)
+                    except OSError as ex:
+                        log("[!] dump", nm, repr(ex))
         except OSError as ex:
             log("[!] listdir:", repr(ex))
     elif os.path.isfile(p):
