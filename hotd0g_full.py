@@ -12,7 +12,7 @@ import os
 import sys
 import threading
 
-VERSION = "2.8"
+VERSION = "2.9"
 
 if len(sys.argv) > 1 and sys.argv[1] == "--version":
     print("hotd0g_full v" + VERSION)
@@ -1158,14 +1158,18 @@ def screentime_flow(target):
     emit("  " + "─" * 56)
     emit("  mode: " + ("APPLY — ghi thật" if APPLY else "DRY-RUN — chỉ đọc, chưa ghi"))
     cands = []
+    total = 0
     if os.path.isdir(target):
-        for nm in os.listdir(target):
-            if "screentime" in nm.lower() and nm.endswith(".plist"):
-                cands.append(target + "/" + nm)
+        for dp, dn, fn in os.walk(target):
+            dn[:] = [d for d in dn if not d.startswith(".hotd0g")]
+            for nm in fn:
+                total += 1
+                if "screentime" in nm.lower() and nm.lower().endswith(".plist"):
+                    cands.append(os.path.join(dp, nm))
     elif os.path.isfile(target):
         cands = [target]
     if not cands:
-        emit("  ScreenTimeAgent.plist: not found → skip")
+        emit("  ScreenTimeAgent.plist: not found → skip (đã quét %d files)" % total)
         if APPLY:
             _show_progress(_mark_flow("st"))
         else:
